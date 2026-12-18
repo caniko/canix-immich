@@ -1,0 +1,35 @@
+--- a/immich_ml/sessions/ort.py
++++ b/immich_ml/sessions/ort.py
+@@ -3,3 +3,4 @@
+ import ctypes
++import os
+ import pickle
+ import platform
+@@ -144,2 +145,6 @@
+         device_ids: list[str] = ort.capi._pybind_state.get_available_openvino_device_ids()
++        if os.getenv("MURPH_IMMICH_REQUIRE_GPU"):
++            if not any(d.startswith("GPU") for d in device_ids):
++                raise RuntimeError("OpenVINO cannot see the Intel Arc GPU")
++            return next(d for d in device_ids if d.startswith("GPU"))
+         return f"GPU.{settings.device_id}" if any(d.startswith("GPU") for d in device_ids) else "CPU"
+@@ -172,6 +177,11 @@
+     def session(self, graph: Path, sess_options: ort.SessionOptions | None = None) -> ort.InferenceSession:
++        require_gpu = bool(os.getenv("MURPH_IMMICH_REQUIRE_GPU"))
++        if require_gpu:
++            sess_options = sess_options or self.sess_options()
++            sess_options.add_session_config_entry("session.disable_cpu_ep_fallback", "1")
+         return ort.InferenceSession(
+             graph.as_posix(),
++            enable_fallback=not require_gpu,
+             providers=self.providers,
+             provider_options=self.provider_options,
+             sess_options=sess_options or self.sess_options(),
+@@ -298,4 +308,8 @@
+         self.model_path = Path(model_path)
+         self.policy = policy
++        if os.getenv("MURPH_IMMICH_REQUIRE_GPU"):
++            if "OpenVINOExecutionProvider" not in ort.get_available_providers():
++                raise RuntimeError("Missing OpenVINO execution provider")
++            providers = ["OpenVINOExecutionProvider"]
+         self.providers = providers if providers is not None else _providers_default()
+         log.info(f"Setting execution providers to {self.providers}, in descending order of preference")

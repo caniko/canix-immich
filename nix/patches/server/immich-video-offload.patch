@@ -1,0 +1,20 @@
+--- a/server/src/services/media.service.ts
++++ b/server/src/services/media.service.ts
+@@ -607,3 +607,16 @@
+     try {
+-      await this.mediaRepository.transcode(input, output, command);
++      let offloaded = false;
++      const client = process.env.IMMICH_VIDEO_OFFLOAD_CLIENT;
++      if (client && !command.twoPass && ffmpeg.targetVideoCodec === VideoCodec.H264) {
++        try {
++          const remote = BaseConfig.create(
++            { ...ffmpeg, accel: TranscodeHardwareAcceleration.Vaapi, accelDecode: true, preferredHwDevice: 'auto' },
++            { dri: ['renderD128'], mali: false },
++          ).getCommand(target, videoStream, audioStream);
++          offloaded = await (await import(client)).encode(input, output, remote, videoStream);
++        } catch (error) {
++          this.logger.warn(`Remote video encoding unavailable: ${error}`);
++        }
++      }
++      if (!offloaded) await this.mediaRepository.transcode(input, output, command);
+     } catch (error: any) {

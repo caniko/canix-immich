@@ -1,0 +1,18 @@
+diff --git a/server/src/services/media.service.ts b/server/src/services/media.service.ts
+index 129b99a..69ca194 100644
+--- a/server/src/services/media.service.ts
++++ b/server/src/services/media.service.ts
+@@ -691,7 +691,12 @@ export class MediaService extends BaseService {
+     const isLargerThanTargetBitrate = maxBitrate > 0 && stream.bitrate > maxBitrate;
+
+     const isTargetVideoCodec = ffmpegConfig.acceptedVideoCodecs.includes(stream.codecName as VideoCodec);
+-    const isRequired = !isTargetVideoCodec || !stream.pixelFormat.endsWith('420p');
++    // 10-bit 4:2:0 AV1 decodes in current browsers and Android players, so an
++    // accepted AV1 original needs no H.264 copy just for its bit depth.
++    const isPlayablePixelFormat =
++      stream.pixelFormat.endsWith('420p') ||
++      (stream.codecName === VideoCodec.Av1 && stream.pixelFormat === 'yuv420p10le');
++    const isRequired = !isTargetVideoCodec || !isPlayablePixelFormat;
+
+     switch (ffmpegConfig.transcode) {
+       case TranscodePolicy.Disabled: {
